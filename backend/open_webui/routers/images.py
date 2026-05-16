@@ -439,11 +439,14 @@ class CreateImageForm(BaseModel):
 GenerateImageForm = CreateImageForm  # Alias for backward compatibility
 
 
-async def get_image_data(data: str, headers=None):
+async def get_image_data(data: str, headers=None, skip_url_validation: bool = False):
     try:
         if data.startswith('http://') or data.startswith('https://'):
             # Defense-in-depth: gate before fetch (mirrors load_url_image).
-            validate_url(data)
+            # skip_url_validation=True is used for internal server-generated URLs
+            # (e.g. ComfyUI image retrieval) that resolve to private/non-global IPs.
+            if not skip_url_validation:
+                validate_url(data)
             session = await get_session()
             async with session.get(
                 data,
@@ -710,7 +713,7 @@ async def image_generations(
                 if request.app.state.config.COMFYUI_API_KEY:
                     headers = {'Authorization': f'Bearer {request.app.state.config.COMFYUI_API_KEY}'}
 
-                image_data, content_type = await get_image_data(image['url'], headers)
+                image_data, content_type = await get_image_data(image['url'], headers, skip_url_validation=True)
                 _, url = await upload_image(
                     request,
                     image_data,
@@ -1066,7 +1069,7 @@ async def image_edits(
                 if request.app.state.config.IMAGES_EDIT_COMFYUI_API_KEY:
                     headers = {'Authorization': f'Bearer {request.app.state.config.IMAGES_EDIT_COMFYUI_API_KEY}'}
 
-                image_data, content_type = await get_image_data(image_url, headers)
+                image_data, content_type = await get_image_data(image_url, headers, skip_url_validation=True)
                 _, url = await upload_image(
                     request,
                     image_data,
